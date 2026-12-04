@@ -178,27 +178,25 @@ The extension leverages Basecamp's internal API to provide email search function
 3. **URL Analysis**: Extracts account ID and project ID from current URL
    ```
    https://3.basecamp.com/[ACCOUNT_ID]/projects/[PROJECT_ID]/
+   https://app.basecamp.com/[ACCOUNT_ID]/projects/[PROJECT_ID]/
    ```
-4. **Authentication**: Retrieves CSRF token from page meta tags
-5. **API Integration**: Queries Basecamp's autocompletables endpoint
+4. **Authentication**: Uses your existing Basecamp session cookies
+5. **API Integration**: Queries Basecamp's project people endpoint
 6. **Modal Display**: Shows all team members in a searchable modal
 7. **Data Processing**: Filters and displays user information locally
 8. **Clipboard Integration**: Uses modern Clipboard API for one-click copying
 
 ### API Details
 
-**Endpoint**: `https://3.basecamp.com/{account_id}/autocompletables/buckets/{project_id}/people`
+**Endpoint**: `/{account_id}/projects/{project_id}/people.json` (on `3.basecamp.com` or `app.basecamp.com`)
 
-**Parameters**:
-- `mentionable=true` - Include mentionable users (excludes groups automatically)
+**Pagination**: Large projects are paginated; the extension follows the `Link: rel="next"` response header until all people are loaded.
 
 **Headers**:
 ```javascript
 {
   'Accept': 'application/json',
-  'X-Requested-With': 'XMLHttpRequest', 
-  'X-CSRF-Token': '[extracted-from-page]',
-  'X-Fetch-Type': 'native'
+  'X-Requested-With': 'XMLHttpRequest'
 }
 ```
 
@@ -219,7 +217,7 @@ The extension leverages Basecamp's internal API to provide email search function
 ### Security Features
 
 - **Session-based Authentication**: No additional login required
-- **CSRF Protection**: Uses proper CSRF tokens for all requests  
+- **Read-only Requests**: Only performs same-origin GET requests using your existing session
 - **Same-origin Requests**: Only communicates with Basecamp servers
 - **No Data Storage**: Doesn't persist or transmit personal information
 - **Local Processing**: All search and filtering happens client-side
@@ -234,14 +232,13 @@ The extension leverages Basecamp's internal API to provide email search function
 | **Modal not opening** | Button present but modal doesn't open | Check browser console for JavaScript errors<br/>Reload the page |
 | **No search results** | "Loading..." never completes | Verify you're on a project page with team members<br/>Check Network tab for failed API calls |
 | **"No email" displayed** | Names show but emails are blank | API may not return emails due to privacy settings<br/>Try different users or contact admin |
-| **CSRF token errors** | Console shows authentication errors | Refresh the Basecamp page<br/>Clear browser cache and cookies |
 | **Clipboard not working** | No "copied" feedback | Check browser clipboard permissions<br/>Try manually selecting and copying |
 
 ### Debug Steps
 
 1. **Open Developer Tools** (F12)  
 2. **Check Console tab** for JavaScript errors
-3. **Monitor Network tab** for API requests to `/autocompletables/`
+3. **Monitor Network tab** for API requests to `/projects/{id}/people.json`
 4. **Verify extension is loaded** in browser settings
 5. **Test on different Basecamp project pages** (ensure you're on project homepages)
 
@@ -294,7 +291,7 @@ See the [LICENSE](LICENSE) file for the full license text.
 
 ## 🙏 Acknowledgments
 
-- **Basecamp team** for providing the autocompletables API
+- **Basecamp team** for providing the people API
 - **Browser extension communities** for development resources
 - **Contributors and testers** who helped improve this extension
 

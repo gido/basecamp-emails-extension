@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-04
+
+### Added
+- Support for `app.basecamp.com` in addition to `3.basecamp.com` (manifest host permissions and content script matches)
+
+- Keyboard navigation in the emails modal: Up/Down arrows move the selection and Enter copies the selected email
+
+### Changed
+- Emails modal now reuses the markup of Basecamp's own "Go, jump, or search" menu (native People rows with avatar, "Name • email" on one line, native selected/hover highlight) and opens from the top of the page like the native menu, without the dark backdrop
+- API requests now use relative URLs so they stay on whichever Basecamp host the page is served from
+- Removed CSRF token extraction, which the new read-only endpoint does not need
+
+### Fixed
+- Fixed emails showing as "No email": Basecamp's autocompletables endpoint no longer returns email addresses, so team members are now loaded from the project people endpoint (`/projects/{id}/people.json`), following pagination for large projects
+
 ## [2.0.0] - 2026-05-28
 
 ### Changed

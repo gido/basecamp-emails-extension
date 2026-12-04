@@ -66,22 +66,6 @@ class BasecampEmailSearch {
     };
   }
 
-  getCSRFToken() {
-    const metaTag = document.querySelector('meta[name="csrf-token"]');
-    if (metaTag) {
-      return metaTag.getAttribute('content');
-    }
-    
-    const cookies = document.cookie.split(';');
-    for (let cookie of cookies) {
-      if (cookie.trim().startsWith('authenticity_token=')) {
-        return decodeURIComponent(cookie.split('=')[1]);
-      }
-    }
-    
-    return null;
-  }
-
   addSeeEmailsButton() {
     const target = document.querySelector('.perma-toolbar__project-people');
 
@@ -145,47 +129,60 @@ class BasecampEmailSearch {
     this.modal = document.createElement('div');
     this.modal.className = 'basecamp-email-modal-overlay';
 
+    // Same structure as Basecamp's own "Go, jump, or search" menu so the
+    // native nav-menu styles apply as-is.
     const sheet = document.createElement('div');
-    sheet.className = 'nav-menu__sheet nav-menu__sheet--jump';
+    sheet.className = 'nav-menu__sheet nav-menu__sheet--jump expanded_content';
     sheet.setAttribute('role', 'dialog');
     sheet.setAttribute('aria-modal', 'true');
     sheet.setAttribute('aria-label', 'Search team member emails');
-
-    const scroller = document.createElement('div');
-    scroller.className = 'nav-menu__scroller';
 
     const searchSection = document.createElement('section');
     searchSection.className = 'nav-menu__section nav-menu__section--jump';
 
     const searchInput = document.createElement('input');
     searchInput.type = 'search';
-    searchInput.className = 'input input--full-width nav-menu__input';
+    searchInput.className = 'input input--full-width search__query nav-menu__input';
     searchInput.placeholder = 'Search by name or email…';
     searchInput.spellcheck = false;
     searchInput.autocomplete = 'off';
+    searchInput.setAttribute('role', 'combobox');
+    searchInput.setAttribute('aria-autocomplete', 'list');
+    searchInput.setAttribute('aria-expanded', 'true');
     searchInput.setAttribute('aria-label', 'Search team member emails');
     searchSection.appendChild(searchInput);
 
+    const scroller = document.createElement('div');
+    scroller.className = 'nav-menu__scroller';
+
+    const resultsTree = document.createElement('div');
+    resultsTree.className = 'nav-menu__results';
+    resultsTree.setAttribute('role', 'tree');
+
     const peopleSection = document.createElement('section');
-    peopleSection.className = 'nav-menu__section nav-menu__section--people';
+    peopleSection.className = 'nav-menu__section nav-menu__section--people nav-menu__section--receded';
+    peopleSection.setAttribute('role', 'presentation');
 
     const header = document.createElement('h3');
     header.className = 'nav-menu__header';
-    header.textContent = 'Team Members';
+    header.setAttribute('aria-hidden', 'true');
+    header.textContent = 'People on this project';
     peopleSection.appendChild(header);
 
     const resultsList = document.createElement('ul');
-    resultsList.className = 'basecamp-email-search-results margin-top-4 list--unruled-actions list--unbulleted';
+    resultsList.className = 'basecamp-email-search-results list--unruled-actions list--unbulleted';
     resultsList.setAttribute('role', 'group');
-    resultsList.setAttribute('aria-label', 'Team Members');
+    resultsList.setAttribute('aria-label', 'People on this project');
     peopleSection.appendChild(resultsList);
 
-    scroller.appendChild(searchSection);
-    scroller.appendChild(peopleSection);
+    resultsTree.appendChild(peopleSection);
+    scroller.appendChild(resultsTree);
+    sheet.appendChild(searchSection);
     sheet.appendChild(scroller);
 
     const copiedDiv = document.createElement('div');
     copiedDiv.className = 'basecamp-email-search-copied';
+    copiedDiv.setAttribute('role', 'status');
     copiedDiv.textContent = 'Copied to clipboard!';
     sheet.appendChild(copiedDiv);
 
@@ -207,13 +204,58 @@ class BasecampEmailSearch {
     });
 
     input.addEventListener('input', (e) => this.handleSearch(e.target.value));
+    input.addEventListener('keydown', (e) => this.handleInputKeydown(e));
     results.addEventListener('click', (e) => this.handleResultClick(e));
+    results.addEventListener('mousemove', (e) => {
+      const row = e.target.closest('.nav-menu__result');
+      if (row && row.getAttribute('aria-selected') !== 'true') this.selectRow(row);
+    });
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && this.modal && this.modal.style.display !== 'none') {
         this.hideModal();
       }
     });
+  }
+
+  getRows() {
+    if (!this.modal) return [];
+    return Array.from(this.modal.querySelectorAll('.basecamp-email-search-results .nav-menu__result'));
+  }
+
+  selectRow(row) {
+    // `content-filter__selected` is the class Basecamp's own menu highlights
+    this.getRows().forEach(r => {
+      r.setAttribute('aria-selected', r === row ? 'true' : 'false');
+      r.classList.toggle('content-filter__selected', r === row);
+    });
+    if (row) row.scrollIntoView({ block: 'nearest' });
+  }
+
+  // Same keyboard model as the native jump menu: arrows move, Enter acts
+  handleInputKeydown(event) {
+    const rows = this.getRows();
+    if (rows.length === 0) return;
+
+    const current = rows.findIndex(r => r.getAttribute('aria-selected') === 'true');
+
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      const next = current === -1 ? 0 : (current + step + rows.length) % rows.length;
+      this.selectRow(rows[next]);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      this.copyRowEmail(rows[current === -1 ? 0 : current]);
+    }
+  }
+
+  copyRowEmail(row) {
+    const email = row ? row.getAttribute('data-email') : null;
+    if (email) {
+      this.copyToClipboard(email);
+      this.showCopiedMessage();
+    }
   }
 
   hideModal() {
@@ -286,31 +328,52 @@ class BasecampEmailSearch {
       throw new Error('Unable to extract account or bucket ID from URL');
     }
 
-    const csrfToken = this.getCSRFToken();
-    if (!csrfToken) {
-      throw new Error('Unable to extract CSRF token');
+    // Project people endpoint: unlike the autocompletables endpoint, it still
+    // includes `email_address`. Relative URLs keep requests on the current
+    // host (3.basecamp.com or app.basecamp.com).
+    let path = `/${accountId}/projects/${bucketId}/people.json`;
+    const users = [];
+    const maxPages = 50;
+
+    for (let page = 0; path && page < maxPages; page++) {
+      const response = await fetch(path, {
+        method: 'GET',
+        headers: {
+          'Accept': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest'
+        },
+        credentials: 'same-origin'
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      }
+
+      const data = await response.json();
+      if (Array.isArray(data)) {
+        users.push(...data);
+      }
+
+      path = this.getNextPagePath(response.headers.get('Link'));
     }
 
-    const url = `https://3.basecamp.com/${accountId}/autocompletables/buckets/${bucketId}/people?mentionable=true`;
-    
-    const response = await fetch(url, {
-      method: 'GET',
-      headers: {
-        'Accept': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-        'X-CSRF-Token': csrfToken,
-        'X-Fetch-Type': 'native'
-      },
-      credentials: 'same-origin'
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-    }
-
-    const data = await response.json();
-    this.users = Array.isArray(data) ? data : [];
+    this.users = users;
     return this.users;
+  }
+
+  getNextPagePath(linkHeader) {
+    if (!linkHeader) return null;
+
+    const match = linkHeader.match(/<([^>]+)>\s*;\s*rel="?next"?/);
+    if (!match) return null;
+
+    try {
+      // Keep only path + query so the request stays same-origin
+      const next = new URL(match[1], window.location.origin);
+      return next.pathname + next.search;
+    } catch (e) {
+      return null;
+    }
   }
 
   filterUsers(users, query) {
@@ -335,42 +398,49 @@ class BasecampEmailSearch {
     }
 
     this.clearElement(results);
-    users.forEach(user => {
+    users.forEach((user, index) => {
       const item = document.createElement('li');
-      item.className = 'nav-menu__result';
+      item.className = index === 0 ? 'nav-menu__result content-filter__selected' : 'nav-menu__result';
       item.setAttribute('role', 'treeitem');
-      item.setAttribute('aria-selected', 'false');
+      item.setAttribute('aria-selected', index === 0 ? 'true' : 'false');
       item.setAttribute('data-email', user.email_address || '');
       item.setAttribute('data-name', user.name || '');
 
       const link = document.createElement('button');
       link.type = 'button';
       link.className = 'nav-menu__link';
+      link.tabIndex = -1;
+      link.title = user.email_address ? `Copy ${user.email_address}` : '';
 
+      // Same avatar markup as the People rows of the native jump menu
       if (user.avatar_url) {
         const avatar = document.createElement('img');
-        avatar.className = 'basecamp-email-avatar';
+        avatar.className = 'avatar nav-menu__icon nav-menu__icon--person pointer-events-none';
         avatar.src = user.avatar_url;
         avatar.alt = '';
+        avatar.setAttribute('role', 'presentation');
+        avatar.setAttribute('aria-hidden', 'true');
         avatar.loading = 'lazy';
+        avatar.decoding = 'async';
         avatar.width = 24;
         avatar.height = 24;
         link.appendChild(avatar);
       } else {
         const icon = document.createElement('span');
-        icon.className = 'basecamp-email-avatar basecamp-email-avatar--placeholder';
+        icon.className = 'nav-menu__icon nav-menu__icon--person';
         link.appendChild(icon);
       }
 
       const nameSpan = document.createElement('span');
-      nameSpan.textContent = user.name || 'No name';
-      link.appendChild(nameSpan);
+      nameSpan.className = 'pointer-events-none';
+      nameSpan.appendChild(document.createTextNode(`${user.name || 'No name'} `));
 
       const emailSpan = document.createElement('span');
       emailSpan.className = 'nav-menu__subtitle';
       emailSpan.textContent = user.email_address || 'No email';
-      link.appendChild(emailSpan);
+      nameSpan.appendChild(emailSpan);
 
+      link.appendChild(nameSpan);
       item.appendChild(link);
       results.appendChild(item);
     });
@@ -383,11 +453,8 @@ class BasecampEmailSearch {
     const result = event.target.closest('.nav-menu__result');
     if (!result) return;
 
-    const email = result.getAttribute('data-email');
-    if (email) {
-      this.copyToClipboard(email);
-      this.showCopiedMessage();
-    }
+    this.selectRow(result);
+    this.copyRowEmail(result);
   }
 
   async copyToClipboard(text) {

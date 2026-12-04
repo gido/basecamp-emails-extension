@@ -1,76 +1,69 @@
-/* Basecamp Email Search Extension Styles */
+/* Basecamp Email Search Extension Styles
+ *
+ * The modal reuses the markup of Basecamp's own "Go, jump, or search" menu
+ * (.nav-menu__sheet--jump, .nav-menu__result, .nav-menu__link ...), so rows,
+ * avatars, headers and the selected state are styled by Basecamp itself.
+ * Only the positioning that the native menu inherits from the top nav bar is
+ * recreated here.
+ */
 
-/* Modal Overlay - positions the modal on screen */
+/* Full-screen layer: closes the modal on outside click.
+   The custom properties are the ones Basecamp defines on its top nav
+   (.nav / .nav-menu), which the native sheet inherits and ours does not. */
 .basecamp-email-modal-overlay {
+  --jump-menu-inline-space: 1.2rem;
+  --nav-search-size: 4rem;
+  --nav-search-font-size: 1.6rem;
+
   position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: rgba(0, 0, 0, 0.5);
+  inset: 0;
   z-index: 9999;
   display: flex;
   justify-content: center;
-  align-items: center;
+  align-items: flex-start;
 }
 
-/* Size the floating modal sheet. Basecamp's .nav-menu__sheet--jump is anchored
-   to its trigger via absolute positioning (left/right offsets, negative margin).
-   Reset those so flex-centering on the overlay works. */
+/* The native sheet is absolutely positioned against the nav search field and
+   leaves room at the top for that field. Ours hangs from the top of the
+   viewport like the native one, with its own search field inside. */
 .basecamp-email-modal-overlay .nav-menu__sheet--jump {
   position: relative;
   inset: auto;
   margin: 0;
-  width: min(560px, 90vw);
-  max-height: 70vh;
+  padding-top: 1.6rem;
+  width: min(54rem, 100vw);
+  max-height: min(70vh, 64rem);
   display: flex;
   flex-direction: column;
+}
+
+.basecamp-email-modal-overlay .nav-menu__section--jump {
+  position: static;
+  translate: none;
+  inline-size: auto;
+  padding: 0 var(--jump-menu-inline-space);
+  flex-shrink: 0;
+}
+
+.basecamp-email-modal-overlay .nav-menu__section--jump .nav-menu__input {
+  inline-size: 100%;
+  background-color: var(--color-canvas, #fff);
 }
 
 .basecamp-email-modal-overlay .nav-menu__scroller {
   overflow-y: auto;
   flex: 1;
+  padding-bottom: 1.2rem;
 }
 
-/* Reset the native nav-menu link padding for our avatar+name+email rows */
 .basecamp-email-search-results .nav-menu__link {
-  padding: 8px 12px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  text-align: left;
-  background: none;
-  border: 0;
   cursor: pointer;
 }
 
-.basecamp-email-search-results .nav-menu__subtitle {
-  margin-left: auto;
-}
-
-/* Basecamp's .nav-menu__subtitle adds a "- " separator via ::before because it
-   normally sits after a title on the same row. We use it standalone on the right
-   side of the row, so suppress the separator. */
-.basecamp-email-search-results .nav-menu__subtitle::before {
-  content: none;
-}
-
-/* Custom avatar styling */
-.basecamp-email-avatar {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  object-fit: cover;
-  border: 1px solid rgba(0, 0, 0, 0.1);
-  padding: 0;
-  margin: 0;
-}
-
-.basecamp-email-avatar--placeholder {
-  background: #d8dde0;
-  display: inline-block;
+.basecamp-email-search-loading,
+.basecamp-email-search-error,
+.basecamp-email-search-no-results {
+  padding: 6px 24px;
 }
 
 /* Copy feedback message */
