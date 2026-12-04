@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-04
+
+### Removed
+- Removed the unused `activeTab` permission from the manifest (Chrome Web Store rejection "Purple Potassium": requested but not used). The content script is injected through `content_scripts` matches and only makes same-origin requests, so no extra permission is needed
+
 ## [2.1.0] - 2026-12-04
 
 ### Added
